@@ -1,0 +1,17 @@
+; @server 127.0.0.20 TLD-.in
+; ---------------------------------------------------------------
+;  .in  country-code TLD registry
+; ---------------------------------------------------------------
+$ORIGIN in.
+$TTL 86400
+@               IN SOA  ns1.registry.in. hostmaster.registry.in. 2026120901 1800 900 604800 3600
+@               IN NS   ns1.registry.in.
+ns1.registry    IN A    127.0.0.20
+
+; second-level delegation: bnmit.in
+bnmit           IN NS   ns1.bnmit.in.
+ns1.bnmit       IN A    127.0.0.30
+
+; academic sub-registry: ac.in  (creates a 4-level hierarchy)
+ac              IN NS   ns1.ernet.ac.in.
+ns1.ernet.ac    IN A    127.0.0.22

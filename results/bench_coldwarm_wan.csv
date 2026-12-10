@@ -1,0 +1,11 @@
+name,type,scenario,rcode,hops,cold_srv_ms,warm_srv_ms,speedup,cold_cli_ms,warm_cli_ms,transport,answer
+www.bnmit.in,A,plain A record, 3 levels,NOERROR,3,111.3800,0.0500,2227.60,113.0838,1.5684,UDP,10.10.1.10
+www.bnmit.in,AAAA,IPv6 address,NOERROR,3,111.7920,0.0470,2378.55,114.1396,1.8343,UDP,2001:db8:b17::10
+bnmit.in,MX,mail exchangers (+glue),NOERROR,3,110.8480,0.0580,1911.17,112.5828,1.6298,UDP,20 mail2.bnmit.in.
+portal.bnmit.in,A,2-hop CNAME chain in-zone,NOERROR,3,111.1710,0.0560,1985.20,112.3697,1.0667,UDP,10.10.1.10
+library.bnmit.in,A,cross-zone CNAME -> .com,NOERROR,6,221.0590,0.0440,5024.07,222.3820,1.0321,UDP,151.101.65.10
+exam.vtu.ac.in,A,4-level delegation + CNAME,NOERROR,4,147.5110,0.0430,3430.49,149.0316,0.9889,UDP,10.50.0.80
+www.example.com,A,CNAME to apex,NOERROR,3,110.2120,0.0470,2344.94,111.5058,0.9569,UDP,93.184.215.14
+bigtxt.bnmit.in,TXT,> 512 B: truncation -> TCP,NOERROR,3,156.4270,0.0340,4600.79,159.5594,1.8225,UDP>TCP,RootTrail TCP-fallback demonstration ...
+nosuchhost.bnmit.in,A,non-existent name,NXDOMAIN,3,110.2210,0.0300,3674.03,111.6342,1.4691,UDP,
+ads.example.com,A,blocklisted domain,NOERROR,0,0.0230,0.0250,0.92,1.2811,1.3384,UDP,0.0.0.0

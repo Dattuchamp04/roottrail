@@ -1,0 +1,17 @@
+query                   type  rcode     flags         answers via   first answer
+--------------------------------------------------------------------------------------------------------------
+www.bnmit.in            A     NOERROR   QR RD RA      1       UDP   10.10.1.10
+www.bnmit.in            AAAA  NOERROR   QR RD RA      1       UDP   2001:db8:b17::10
+bnmit.in                MX    NOERROR   QR RD RA      2       UDP   10 mail.bnmit.in.
+bnmit.in                TXT   NOERROR   QR RD RA      1       UDP   "v=spf1 mx -all"
+bnmit.in                SOA   NOERROR   QR RD RA      1       UDP   ns1.bnmit.in. admin.bnmit.in. 2026120901 7200 36
+bnmit.in                NS    NOERROR   QR RD RA      1       UDP   ns1.bnmit.in.
+portal.bnmit.in         A     NOERROR   QR RD RA      3       UDP   10.10.1.10
+library.bnmit.in        A     NOERROR   QR RD RA      3       UDP   151.101.1.10
+exam.vtu.ac.in          A     NOERROR   QR RD RA      2       UDP   10.50.0.80
+bigtxt.bnmit.in         TXT   NOERROR   QR RD RA      1       TCP   "RootTrail TCP-fallback demonstration record. Th
+nosuchhost.bnmit.in     A     NXDOMAIN  QR RD RA      0       UDP   
+ads.example.com         A     NOERROR   QR RD RA      1       UDP   0.0.0.0
+
+dns.resolver (stub) library.bnmit.in -> ['151.101.1.10', '151.101.65.10']  canonical: cdn.example.com.
+root server referral (dnspython parse): in. 86400 IN NS ns1.registry.in. || glue: ns1.registry.in. 86400 IN A 127.0.0.20

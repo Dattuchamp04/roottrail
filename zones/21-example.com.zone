@@ -1,0 +1,12 @@
+; @server 127.0.0.31 example.com
+$ORIGIN example.com.
+$TTL 3600
+@           IN SOA   ns1.example.com. admin.example.com. 2026120901 7200 3600 1209600 300
+@           IN NS    ns1.example.com.
+ns1         IN A     127.0.0.31
+@           IN A     93.184.215.14
+www         IN CNAME example.com.
+cdn     120 IN A     151.101.1.10
+cdn     120 IN A     151.101.65.10
+ads         IN A     203.0.113.66
+tracker     IN A     203.0.113.67

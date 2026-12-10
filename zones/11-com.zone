@@ -1,0 +1,12 @@
+; @server 127.0.0.21 TLD-.com
+; ---------------------------------------------------------------
+;  .com  generic TLD registry
+; ---------------------------------------------------------------
+$ORIGIN com.
+$TTL 86400
+@               IN SOA  a.gtld-servers.com. nstld.gtld-servers.com. 2026120901 1800 900 604800 3600
+@               IN NS   a.gtld-servers.com.
+a.gtld-servers  IN A    127.0.0.21
+
+example         IN NS   ns1.example.com.
+ns1.example     IN A    127.0.0.31

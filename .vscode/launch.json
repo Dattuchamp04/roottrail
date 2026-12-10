@@ -1,0 +1,85 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "1 · Mini-Internet (7 name servers)",
+      "request": "launch",
+      "mainClass": "roottrail.MiniInternet",
+      "args": "zones",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "1w · Mini-Internet with WAN delays",
+      "request": "launch",
+      "mainClass": "roottrail.MiniInternet",
+      "args": "zones --wan",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "2 · RootTrail Resolver + dashboard",
+      "request": "launch",
+      "mainClass": "roottrail.Resolver",
+      "args": "",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "3 · rt-dig  (ask any name)",
+      "request": "launch",
+      "mainClass": "roottrail.Dig",
+      "args": "${input:qname} ${input:qtype}",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "4 · rt-dig +trace  (client walks the tree)",
+      "request": "launch",
+      "mainClass": "roottrail.Dig",
+      "args": "${input:qname} +trace",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "5 · Benchmark (needs 1 + 2 running)",
+      "request": "launch",
+      "mainClass": "roottrail.Bench",
+      "args": "9",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "type": "java",
+      "name": "6 · Resolver on the REAL Internet",
+      "request": "launch",
+      "mainClass": "roottrail.Resolver",
+      "args": "--internet",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "▶ RootTrail DEMO  (servers + resolver)",
+      "configurations": ["1 · Mini-Internet (7 name servers)", "2 · RootTrail Resolver + dashboard"],
+      "stopAll": true
+    },
+    {
+      "name": "▶ RootTrail DEMO with WAN delays",
+      "configurations": ["1w · Mini-Internet with WAN delays", "2 · RootTrail Resolver + dashboard"],
+      "stopAll": true
+    }
+  ],
+  "inputs": [
+    { "id": "qname", "type": "promptString", "description": "Domain name to resolve", "default": "www.bnmit.in" },
+    { "id": "qtype", "type": "pickString", "description": "Record type",
+      "options": ["A", "AAAA", "MX", "TXT", "NS", "CNAME", "SOA"], "default": "A" }
+  ]
+}

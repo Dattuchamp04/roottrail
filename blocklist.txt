@@ -1,0 +1,5 @@
+# RootTrail blocklist - one domain per line; sub-domains are blocked too.
+# Blocked names resolve to the sinkhole 0.0.0.0 (A) / :: (AAAA).
+ads.example.com
+tracker.example.com
+doubleclick.net

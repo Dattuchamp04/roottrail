@@ -1,0 +1,12 @@
+; @server 127.0.0.22 SLD-ac.in
+; ---------------------------------------------------------------
+;  ac.in  academic institutions (ERNET)
+; ---------------------------------------------------------------
+$ORIGIN ac.in.
+$TTL 86400
+@               IN SOA  ns1.ernet.ac.in. hostmaster.ernet.ac.in. 2026120901 1800 900 604800 3600
+@               IN NS   ns1.ernet.ac.in.
+ns1.ernet       IN A    127.0.0.22
+
+vtu             IN NS   ns1.vtu.ac.in.
+ns1.vtu         IN A    127.0.0.32

@@ -1,0 +1,6 @@
+t=0s  | results.bnmit.in.                20  IN  A     10.10.1.42
+t=6s  | results.bnmit.in.                15  IN  A     10.10.1.42
+t=12s  | results.bnmit.in.                 8  IN  A     10.10.1.42
+t=18s  | results.bnmit.in.                 2  IN  A     10.10.1.42
+t=21s  | results.bnmit.in.                20  IN  A     10.10.1.42
+t=24s  | results.bnmit.in.                17  IN  A     10.10.1.42

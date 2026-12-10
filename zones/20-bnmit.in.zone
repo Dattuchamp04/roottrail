@@ -1,0 +1,24 @@
+; @server 127.0.0.30 bnmit.in
+; ---------------------------------------------------------------
+;  bnmit.in  -  authoritative zone for B.N.M. Institute of Technology
+; ---------------------------------------------------------------
+$ORIGIN bnmit.in.
+$TTL 3600
+@           IN SOA   ns1.bnmit.in. admin.bnmit.in. 2026120901 7200 3600 1209600 300
+@           IN NS    ns1.bnmit.in.
+ns1         IN A     127.0.0.30
+
+@           IN A     10.10.1.10
+www     300 IN A     10.10.1.10
+www         IN AAAA  2001:db8:b17::10
+cse         IN CNAME www.bnmit.in.
+portal      IN CNAME cse.bnmit.in.          ; two-hop CNAME chain
+library     IN CNAME cdn.example.com.       ; cross-zone CNAME -> resolver must chase
+results  20 IN A     10.10.1.42             ; 20 s TTL -> watch it expire from cache
+
+@           IN MX    10 mail.bnmit.in.
+@           IN MX    20 mail2.bnmit.in.
+mail        IN A     10.10.1.25
+mail2       IN A     10.10.1.26
+@           IN TXT   "v=spf1 mx -all"
+bigtxt      IN TXT   "RootTrail TCP-fallback demonstration record. This TXT record is deliberately longer than the 512-byte limit that RFC 1035 places on DNS messages carried over UDP, so the server sets the TC (truncated) bit and the client must repeat the query over a TCP stream. RootTrail TCP-fallback demonstration record. This TXT record is deliberately longer than the 512-byte limit that RFC 1035 places on DNS messages carried over UDP, so the server sets the TC (truncated) bit and the client must repeat the query over a TCP stream. RootTrail TCP-fallback demonstration record. This TXT record is deliberately longer than the 512-byte limit that RFC 1035 places on DNS messages carried over UDP, so the server sets the TC (truncated) bit and the client must repeat the query over a TCP stream. "

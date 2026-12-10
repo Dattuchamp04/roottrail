@@ -1,0 +1,21 @@
+; @server 127.0.0.10 ROOT
+; ---------------------------------------------------------------
+;  The root zone "."  -  top of the naming tree.
+;  Knows only who is responsible for each top-level domain.
+; ---------------------------------------------------------------
+$ORIGIN .
+$TTL 86400
+.                         IN SOA  a.root-servers.roottrail. nstld.roottrail. 2026120901 1800 900 604800 86400
+.                         IN NS   a.root-servers.roottrail.
+a.root-servers.roottrail. IN A    127.0.0.10
+
+; delegation of .in  (country-code TLD for India)
+in.                       IN NS   ns1.registry.in.
+ns1.registry.in.          IN A    127.0.0.20
+
+; delegation of .com  (generic TLD)
+com.                      IN NS   a.gtld-servers.com.
+a.gtld-servers.com.       IN A    127.0.0.21
+
+; reverse entry so "nslookup" can name the resolver it is talking to
+1.0.0.127.in-addr.arpa.   IN PTR  resolver.roottrail.

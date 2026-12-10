@@ -1,0 +1,28 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "RootTrail: build (javac)",
+      "type": "shell",
+      "windows": { "command": ".\\build.bat" },
+      "linux":   { "command": "./build.sh" },
+      "osx":     { "command": "./build.sh" },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$javac"]
+    },
+    {
+      "label": "RootTrail: open dashboard",
+      "type": "shell",
+      "windows": { "command": "start http://127.0.0.1:8053/" },
+      "linux":   { "command": "xdg-open http://127.0.0.1:8053/" },
+      "osx":     { "command": "open http://127.0.0.1:8053/" },
+      "problemMatcher": []
+    },
+    {
+      "label": "RootTrail: nslookup www.bnmit.in (real OS tool)",
+      "type": "shell",
+      "command": "nslookup -port=1053 www.bnmit.in. 127.0.0.1",
+      "problemMatcher": []
+    }
+  ]
+}

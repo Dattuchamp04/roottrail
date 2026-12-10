@@ -1,0 +1,30 @@
+
+EXPERIMENT 1 - cold vs. cached resolution latency (median of 9 runs)
+   server ms = time inside the resolver;  client ms = full round trip seen by the client
+------------------------------------------------------------------------------------------------------------------------------------
+query                 type  scenario                      rcode    hops   cold srv  cache srv  speedup   cold cli  cache cli  transport
+------------------------------------------------------------------------------------------------------------------------------------
+www.bnmit.in          A     plain A record, 3 levels      NOERROR     3      0.879      0.007     126x      1.472      0.659  UDP
+www.bnmit.in          AAAA  IPv6 address                  NOERROR     3      1.284      0.007     183x      2.015      0.701  UDP
+bnmit.in              MX    mail exchangers (+glue)       NOERROR     3      1.220      0.008     153x      1.829      0.632  UDP
+portal.bnmit.in       A     2-hop CNAME chain in-zone     NOERROR     3      1.205      0.011     110x      1.740      0.635  UDP
+library.bnmit.in      A     cross-zone CNAME -> .com      NOERROR     6      2.703      0.011     246x      3.284      0.651  UDP
+exam.vtu.ac.in        A     4-level delegation + CNAME    NOERROR     4      1.305      0.010     131x      1.922      0.619  UDP
+www.example.com       A     CNAME to apex                 NOERROR     3      1.029      0.010     103x      1.666      0.537  UDP
+bigtxt.bnmit.in       TXT   > 512 B: truncation -> TCP    NOERROR     3      1.705      0.003     568x      2.661      1.022  UDP>TCP
+nosuchhost.bnmit.in   A     non-existent name             NXDOMAIN    3      1.062      0.005     212x      1.600      0.445  UDP
+ads.example.com       A     blocklisted domain            NOERROR     0      0.003      0.003       1x      0.434      0.440  UDP
+------------------------------------------------------------------------------------------------------------------------------------
+
+EXPERIMENT 2 - concurrent load on a warm cache (UDP, 10 distinct names)
+--------------------------------------------------------------------------------------
+clients     queries    seconds    queries/s     p50 ms     p95 ms     p99 ms   errors
+--------------------------------------------------------------------------------------
+1              4200       0.59         7146      0.088      0.163      1.677        0
+2              4400       0.45         9708      0.122      0.299      2.661        0
+4              4800       0.40        11937      0.201      0.761      3.021        0
+8              5600       0.37        15153      0.288      1.358      4.659        0
+16             7200       0.36        19947      0.546      1.738      3.457        0
+32            10400       0.59        17660      0.773      5.393     10.119        0
+64            16768       0.82        20451      1.233      7.817     13.675        0
+--------------------------------------------------------------------------------------

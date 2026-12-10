@@ -1,0 +1,17 @@
+
+EXPERIMENT 1 - cold vs. cached resolution latency (median of 5 runs)
+   server ms = time inside the resolver;  client ms = full round trip seen by the client
+------------------------------------------------------------------------------------------------------------------------------------
+query                 type  scenario                      rcode    hops   cold srv  cache srv  speedup   cold cli  cache cli  transport
+------------------------------------------------------------------------------------------------------------------------------------
+www.bnmit.in          A     plain A record, 3 levels      NOERROR     3    111.380      0.050    2228x    113.084      1.568  UDP
+www.bnmit.in          AAAA  IPv6 address                  NOERROR     3    111.792      0.047    2379x    114.140      1.834  UDP
+bnmit.in              MX    mail exchangers (+glue)       NOERROR     3    110.848      0.058    1911x    112.583      1.630  UDP
+portal.bnmit.in       A     2-hop CNAME chain in-zone     NOERROR     3    111.171      0.056    1985x    112.370      1.067  UDP
+library.bnmit.in      A     cross-zone CNAME -> .com      NOERROR     6    221.059      0.044    5024x    222.382      1.032  UDP
+exam.vtu.ac.in        A     4-level delegation + CNAME    NOERROR     4    147.511      0.043    3430x    149.032      0.989  UDP
+www.example.com       A     CNAME to apex                 NOERROR     3    110.212      0.047    2345x    111.506      0.957  UDP
+bigtxt.bnmit.in       TXT   > 512 B: truncation -> TCP    NOERROR     3    156.427      0.034    4601x    159.559      1.823  UDP>TCP
+nosuchhost.bnmit.in   A     non-existent name             NXDOMAIN    3    110.221      0.030    3674x    111.634      1.469  UDP
+ads.example.com       A     blocklisted domain            NOERROR     0      0.023      0.025       1x      1.281      1.338  UDP
+------------------------------------------------------------------------------------------------------------------------------------

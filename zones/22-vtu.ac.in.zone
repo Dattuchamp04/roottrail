@@ -1,0 +1,10 @@
+; @server 127.0.0.32 vtu.ac.in
+$ORIGIN vtu.ac.in.
+$TTL 3600
+@           IN SOA   ns1.vtu.ac.in. admin.vtu.ac.in. 2026120901 7200 3600 1209600 300
+@           IN NS    ns1.vtu.ac.in.
+ns1         IN A     127.0.0.32
+@           IN A     10.50.0.1
+www         IN A     10.50.0.1
+results     IN A     10.50.0.80
+exam        IN CNAME results.vtu.ac.in.
