@@ -51,6 +51,7 @@ public class Resolver {
     public  final DnsCache cache = new DnsCache(20000);
     public  Validator validator;                     // null until DNSSEC is switched on
     public  boolean dnssec = false;
+    public  Encrypted encrypted;                     // DoT + DoH listeners, null when off
     public  final Map<String, DnsSec.Status> dnssecMemo = new java.util.concurrent.ConcurrentHashMap<>();
     public  final Stats stats = new Stats();
     private final List<String> roots;
@@ -482,7 +483,8 @@ public class Resolver {
     public static void main(String[] args) throws Exception {
         int port = 1053, dash = 8053, timeout = 1500;
         String bind = "127.0.0.1";
-        boolean internet = false, quiet = false, nodnssec = false;
+        boolean internet = false, quiet = false, nodnssec = false, notls = false;
+        int dot = 8853, doh = 8443;         // 853/443 need root, so use high ports by default
         for (String a : args) {
             String[] kv = a.split("=", 2);
             switch (kv[0]) {
@@ -493,6 +495,9 @@ public class Resolver {
                 case "--internet" -> internet = true;
                 case "--quiet"    -> quiet = true;
                 case "--no-dnssec"-> nodnssec = true;
+                case "--dot"      -> dot = Integer.parseInt(kv[1]);
+                case "--doh"      -> doh = Integer.parseInt(kv[1]);
+                case "--no-tls"   -> notls = true;
             }
         }
         List<String> roots;
@@ -521,6 +526,25 @@ public class Resolver {
                 ? "validating  (root trust anchor keytag " + r.validator.anchorTag() + ")"
                 : "off" + (nodnssec ? " (--no-dnssec)" : " - no dnssec/root.anchor")));
         System.out.println("   EDNS(0)        : on, " + Edns.DEFAULT_UDP_PAYLOAD + "-byte UDP buffer");
+
+        // ---- encrypted transports ----------------------------------------
+        if (!notls && Crypto.ensureKeystore()) {
+            try {
+                r.encrypted = new Encrypted(r);
+                r.encrypted.startDot(bind, dot);
+                r.encrypted.startDoh(bind, doh);
+                Crypto.exportPem(new File("dnssec/roottrail.pem"));
+                System.out.println("   DNS-over-TLS   : " + bind + ":" + dot + "    (RFC 7858)");
+                System.out.println("   DNS-over-HTTPS : https://" + bind + ":" + doh
+                        + "/dns-query   (RFC 8484)");
+                System.out.println("   TLS certificate: dnssec/roottrail.pem  (self-signed, pin it)");
+            } catch (Exception e) {
+                System.out.println("   encrypted      : not started (" + e.getMessage() + ")");
+            }
+        } else {
+            System.out.println("   encrypted      : off"
+                    + (notls ? " (--no-tls)" : " - keytool not available"));
+        }
         if (dash > 0) {
             Dashboard.start(r, dash);
             System.out.println("   live dashboard : http://127.0.0.1:" + dash + "/");

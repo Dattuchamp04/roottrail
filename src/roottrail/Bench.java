@@ -34,8 +34,92 @@ public class Bench {
         int reps = a.length > 0 ? Integer.parseInt(a[0]) : 5;
         new File("lab").mkdirs();
         boolean wan = Arrays.asList(a).contains("--wan");
+        if (Arrays.asList(a).contains("--transports")) { transports(reps); return; }
         coldWarm(reps, wan ? "lab/bench_coldwarm_wan.csv" : "lab/bench_coldwarm.csv", wan ? 2 : 25);
         if (!wan) load();
+    }
+
+    // ------------------------------------------------------------------------
+    /**
+     * EXPERIMENT 5 - what the four transports cost.
+     *
+     * Measured warm, inside one JVM, so the figures are the transport's own
+     * cost and not the JVM's TLS class loading. For DoT and DoH the first
+     * query of a connection also pays for the handshake; the numbers below
+     * separate that out, because a real client keeps the session open.
+     */
+    static void transports(int reps) throws Exception {
+        System.out.println();
+        System.out.println("EXPERIMENT 5 - transport cost (cached answers, median of " + reps + " runs)");
+        System.out.println("-".repeat(96));
+        System.out.printf("  %-26s %12s %12s %12s   %s%n",
+                "transport", "median ms", "min ms", "max ms", "note");
+        System.out.println("-".repeat(96));
+
+        String name = "www.bnmit.in";
+        DnsMessage q = DnsMessage.query(name, RRType.A);
+        q.rd = true;
+        byte[] wire = q.encode(512);
+
+        for (int w = 0; w < 20; w++) {                      // warm every code path first
+            DnsClient.query(RES, name, RRType.A, true, false, 4000);
+            DnsClient.query(RES, name, RRType.A, true, true, 4000);
+            try { Secure.overTls("127.0.0.1", 8853, wire); } catch (Exception ignored) {}
+            try { Secure.overHttps("127.0.0.1", 8443, wire); } catch (Exception ignored) {}
+        }
+
+        StringBuilder csv = new StringBuilder("transport,median_ms,min_ms,max_ms,note\n");
+        row(csv, "UDP (RFC 1035)", reps, "plain text, one datagram",
+                () -> DnsClient.query(RES, name, RRType.A, true, false, 4000).ms);
+        row(csv, "TCP (RFC 7766)", reps, "plain text, connection per query",
+                () -> DnsClient.query(RES, name, RRType.A, true, true, 4000).ms);
+        row(csv, "DoT new session", reps, "TLS 1.3 handshake + query",
+                () -> { long t = System.nanoTime();
+                        Secure.overTls("127.0.0.1", 8853, wire);
+                        return (System.nanoTime() - t) / 1e6; });
+        row(csv, "DoH new connection", reps, "TLS 1.3 handshake + HTTPS POST",
+                () -> { long t = System.nanoTime();
+                        Secure.overHttps("127.0.0.1", 8443, wire);
+                        return (System.nanoTime() - t) / 1e6; });
+        row(csv, "DoT reused session", reps, "query only, session already open",
+                () -> dotReused(wire));
+
+        System.out.println("-".repeat(96));
+        java.nio.file.Files.write(java.nio.file.Paths.get("lab/bench_transports.csv"), csv.toString().getBytes());
+        System.out.println("  written: lab/bench_transports.csv");
+        System.out.println();
+    }
+
+    /** Keep one DoT session open and time a single query on it. */
+    private static javax.net.ssl.SSLSocket dotSession;
+    private static double dotReused(byte[] wire) throws Exception {
+        if (dotSession == null || dotSession.isClosed()) {
+            var f = Crypto.clientContext().getSocketFactory();
+            dotSession = (javax.net.ssl.SSLSocket) f.createSocket("127.0.0.1", 8853);
+            dotSession.setSoTimeout(5000);
+            dotSession.setTcpNoDelay(true);
+            dotSession.startHandshake();
+        }
+        var out = new java.io.DataOutputStream(dotSession.getOutputStream());
+        var in  = new java.io.DataInputStream(dotSession.getInputStream());
+        long t = System.nanoTime();
+        out.writeShort(wire.length); out.write(wire); out.flush();
+        byte[] back = new byte[in.readUnsignedShort()];
+        in.readFully(back);
+        return (System.nanoTime() - t) / 1e6;
+    }
+
+    interface Timed { double run() throws Exception; }
+
+    private static void row(StringBuilder csv, String label, int reps, String note, Timed t)
+            throws Exception {
+        double[] v = new double[reps];
+        for (int i = 0; i < reps; i++) v[i] = t.run();
+        double[] sorted = v.clone();
+        Arrays.sort(sorted);
+        double med = sorted[reps / 2], lo = sorted[0], hi = sorted[reps - 1];
+        System.out.printf("  %-26s %12.3f %12.3f %12.3f   %s%n", label, med, lo, hi, note);
+        csv.append(String.format("%s,%.3f,%.3f,%.3f,%s%n", label, med, lo, hi, note));
     }
 
     // ------------------------------------------------------------------------

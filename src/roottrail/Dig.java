@@ -10,13 +10,16 @@ import java.util.*;
  *   rt-dig bigtxt.bnmit.in TXT          (watch UDP truncation -> TCP retry)
  *   rt-dig exam.vtu.ac.in +trace        (perform the iterative walk yourself)
  *   rt-dig @127.0.0.30 www.bnmit.in +norec   (talk straight to an authoritative server)
+ *   rt-dig www.bnmit.in +tls            (encrypted, DNS-over-TLS, RFC 7858)
+ *   rt-dig www.bnmit.in +https          (encrypted, DNS-over-HTTPS, RFC 8484)
+ *   rt-dig www.bnmit.in +dnssec         (ask for signatures and show the AD flag)
  */
 public class Dig {
 
     public static void main(String[] args) throws Exception {
         String server = "127.0.0.1", name = null; int port = 1053, type = RRType.A;
         boolean tcp = false, rec = true, trace = false, shortOut = false, internet = false;
-        boolean portGiven = false;
+        boolean portGiven = false, tls = false, https = false, dnssec = false;
 
         for (int i = 0; i < args.length; i++) {
             String a = args[i];
@@ -26,11 +29,14 @@ public class Dig {
             else if (a.equals("+norec")) rec = false;
             else if (a.equals("+trace")) trace = true;
             else if (a.equals("+short")) shortOut = true;
+            else if (a.equals("+tls"))    { tls = true;  if (!portGiven) port = 8853; }
+            else if (a.equals("+https"))  { https = true; if (!portGiven) port = 8443; }
+            else if (a.equals("+dnssec")) dnssec = true;
             else if (a.equals("--internet")) internet = true;
             else if (RRType.parse(a) > 0 && name != null) type = RRType.parse(a);
             else name = a;
         }
-        if (name == null) { System.out.println("usage: rt-dig [@server] [-p port] name [type] [+tcp] [+norec] [+trace] [+short]"); return; }
+        if (name == null) { System.out.println("usage: rt-dig [@server] [-p port] name [type] [+tcp] [+norec] [+trace] [+short] [+tls] [+https] [+dnssec]"); return; }
 
         if (internet) Net.mode = "internet"; else Net.loadModeFile();
         if (trace) { trace(DnsMessage.norm(name), type, internet); return; }
@@ -43,8 +49,30 @@ public class Dig {
         if (!shortOut) {
             System.out.println();
             System.out.println("; <<>> RootTrail rt-dig <<>> " + name + " " + RRType.name(type)
-                    + " @" + ep.getHostString() + "#" + ep.getPort() + (rec ? "" : " +norec") + (tcp ? " +tcp" : ""));
+                    + " @" + ep.getHostString() + "#" + ep.getPort() + (rec ? "" : " +norec") + (tcp ? " +tcp" : "")
+                    + (tls ? " +tls" : "") + (https ? " +https" : "") + (dnssec ? " +dnssec" : ""));
         }
+        if (tls || https) {
+            long t0 = System.nanoTime();
+            DnsMessage q = DnsMessage.query(name, type);
+            q.rd = rec;
+            q.id = new java.util.Random().nextInt(65536);
+            if (dnssec) Edns.requestDnssec(q, Edns.MAX_UDP_PAYLOAD);
+            byte[] wire = q.encode(65535);
+            byte[] back = tls ? Secure.overTls(server, port, wire)
+                              : Secure.overHttps(server, port, wire);
+            double ms = (System.nanoTime() - t0) / 1e6;
+            DnsMessage m = DnsMessage.decode(back, back.length);
+            if (shortOut) { for (Record x : m.answers) System.out.println(x.data); return; }
+            print(m);
+            System.out.printf(";; Query time: %.2f msec%n", ms);
+            System.out.println(";; SERVER: " + server + "#" + port
+                    + (tls ? " (DNS-over-TLS, RFC 7858)" : " (DNS-over-HTTPS, RFC 8484)"));
+            System.out.println(";; MSG SIZE  rcvd: " + back.length);
+            System.out.println();
+            return;
+        }
+
         DnsClient.Reply r = DnsClient.query(ep, name, type, rec, tcp, 3000);
         if (r.wasTruncated && !shortOut) System.out.println(";; Truncated, retrying in TCP mode.");
         if (shortOut) { for (Record x : r.msg.answers) System.out.println(x.data); return; }

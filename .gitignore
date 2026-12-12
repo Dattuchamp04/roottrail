@@ -4,3 +4,5 @@ bin/
 netmode.txt
 .DS_Store
 dnssec/*.key
+dnssec/*.p12
+dnssec/*.pem

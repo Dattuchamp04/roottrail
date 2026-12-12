@@ -6,6 +6,8 @@ import java.util.*;
 public class Stats {
     public final long startedAt = System.currentTimeMillis();
     public long total, hits, misses, blocked, nxdomain, servfail, truncatedToClient;
+    public final Map<String, Long> byProto = new LinkedHashMap<>();   // udp / tcp / dot / doh
+    public long dnssecSecure, dnssecBogus;
     private double coldSum, warmSum; private long coldN, warmN;
     private final Deque<Double> coldWin = new ArrayDeque<>(), warmWin = new ArrayDeque<>();
     private final Deque<Map<String, Object>> recent = new ArrayDeque<>();
@@ -24,6 +26,9 @@ public class Stats {
         if (r.rcode == 3) nxdomain++;
         if (r.rcode == 2) servfail++;
         if (truncated) truncatedToClient++;
+        byProto.merge(proto, 1L, Long::sum);
+        if (r.dnssec == DnsSec.Status.SECURE) dnssecSecure++;
+        else if (r.dnssec == DnsSec.Status.BOGUS) dnssecBogus++;
         top.merge(name, 1L, Long::sum);
 
         Map<String, Object> m = new LinkedHashMap<>();
@@ -31,6 +36,7 @@ public class Stats {
         m.put("client", client); m.put("proto", proto);
         m.put("name", name); m.put("type", type);
         m.put("rcode", r.rcode == 0 ? "NOERROR" : r.rcode == 3 ? "NXDOMAIN" : r.rcode == 2 ? "SERVFAIL" : "RCODE" + r.rcode);
+        m.put("dnssec", r.dnssec.name());
         m.put("answer", r.answers.isEmpty() ? "" : Resolver.shorten(r.answers.get(r.answers.size() - 1).data));
         m.put("ms", Math.round(ms * 1000) / 1000.0);
         m.put("source", r.blocked ? "BLOCKED" : r.fromCache ? "CACHE" : "RESOLVED");
@@ -64,6 +70,9 @@ public class Stats {
         m.put("total", total); m.put("hits", hits); m.put("misses", misses);
         m.put("blocked", blocked); m.put("nxdomain", nxdomain); m.put("servfail", servfail);
         m.put("truncated", truncatedToClient);
+        m.put("byProto", new LinkedHashMap<>(byProto));
+        m.put("dnssecSecure", dnssecSecure);
+        m.put("dnssecBogus", dnssecBogus);
         long answered = hits + misses;
         m.put("hitRatio", answered == 0 ? 0 : Math.round(1000.0 * hits / answered) / 10.0);
         m.put("avgColdMs", Math.round(avgCold() * 1000) / 1000.0);
