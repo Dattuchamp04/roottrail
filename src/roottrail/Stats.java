@@ -7,7 +7,7 @@ public class Stats {
     public final long startedAt = System.currentTimeMillis();
     public long total, hits, misses, blocked, nxdomain, servfail, truncatedToClient;
     public final Map<String, Long> byProto = new LinkedHashMap<>();   // udp / tcp / dot / doh
-    public long dnssecSecure, dnssecBogus;
+    public long dnssecSecure, dnssecBogus, flagged;
     private double coldSum, warmSum; private long coldN, warmN;
     private final Deque<Double> coldWin = new ArrayDeque<>(), warmWin = new ArrayDeque<>();
     private final Deque<Map<String, Object>> recent = new ArrayDeque<>();
@@ -37,6 +37,7 @@ public class Stats {
         m.put("name", name); m.put("type", type);
         m.put("rcode", r.rcode == 0 ? "NOERROR" : r.rcode == 3 ? "NXDOMAIN" : r.rcode == 2 ? "SERVFAIL" : "RCODE" + r.rcode);
         m.put("dnssec", r.dnssec.name());
+        if (r.threat != null) { m.put("threat", r.threat.json()); if (r.threat.value >= Dga.SUSPICIOUS) flagged++; }
         m.put("answer", r.answers.isEmpty() ? "" : Resolver.shorten(r.answers.get(r.answers.size() - 1).data));
         m.put("ms", Math.round(ms * 1000) / 1000.0);
         m.put("source", r.blocked ? "BLOCKED" : r.fromCache ? "CACHE" : "RESOLVED");
@@ -73,6 +74,7 @@ public class Stats {
         m.put("byProto", new LinkedHashMap<>(byProto));
         m.put("dnssecSecure", dnssecSecure);
         m.put("dnssecBogus", dnssecBogus);
+        m.put("threatFlagged", flagged);
         long answered = hits + misses;
         m.put("hitRatio", answered == 0 ? 0 : Math.round(1000.0 * hits / answered) / 10.0);
         m.put("avgColdMs", Math.round(avgCold() * 1000) / 1000.0);

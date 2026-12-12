@@ -38,6 +38,7 @@ public class Resolver {
         public final List<Hop> trail = new ArrayList<>();
         public boolean fromCache = true, blocked = false;
         public DnsSec.Status dnssec = DnsSec.Status.INSECURE;
+        public Dga.Score threat;
     }
 
     private record NsSet(String zone, List<String> ips) {}
@@ -52,6 +53,8 @@ public class Resolver {
     public  Validator validator;                     // null until DNSSEC is switched on
     public  boolean dnssec = false;
     public  Encrypted encrypted;                     // DoT + DoH listeners, null when off
+    public  Dga dga;                                 // null when the model could not be loaded
+    public  final Dga.Burst burst = new Dga.Burst(60_000, 20);
     public  final Map<String, DnsSec.Status> dnssecMemo = new java.util.concurrent.ConcurrentHashMap<>();
     public  final Stats stats = new Stats();
     private final List<String> roots;
@@ -436,6 +439,26 @@ public class Resolver {
         Result r = resolve(qq.name, qq.type);
         double ms = (System.nanoTime() - t0) / 1e6;
 
+        // ---- threat scoring ----------------------------------------------
+        if (dga != null && dga.loaded) {
+            r.threat = dga.score(qq.name);
+            boolean looksGenerated = r.threat.value >= Dga.SUSPICIOUS;
+            if (r.rcode == DnsMessage.RCODE_NXDOMAIN) {
+                int n = burst.nxdomain(client, looksGenerated);
+                if (burst.alarming(client) && n % 10 == 0)
+                    System.out.println("  " + c("91") + "THREAT  " + Dga.Burst.host(client)
+                            + " produced " + n
+                            + " NXDOMAIN in the last " + (burst.window() / 1000) + "s, "
+                            + burst.suspiciousCount(client) + " of them algorithmic-looking"
+                            + "  -- consistent with a domain-generation algorithm" + c("0"));
+            }
+            if (looksGenerated && verbose)
+                System.out.println("    " + c("33") + "threat  " + r.threat.label
+                        + "  score " + Math.round(r.threat.value) + "/100 (" + r.threat.verdict
+                        + ")  bigram " + String.format("%.2f", r.threat.bigram)
+                        + "  entropy " + String.format("%.2f", r.threat.entropy) + c("0"));
+        }
+
         resp.rcode = r.rcode;
         resp.answers.addAll(r.answers);
         resp.authority.addAll(r.authority);
@@ -508,6 +531,9 @@ public class Resolver {
         Resolver r = new Resolver(roots, bl, timeout);
         r.verbose = !quiet;
 
+        Dga model = new Dga(new File("model/bigrams.txt"));
+        if (model.loaded) r.dga = model;
+
         File anchorFile = new File("dnssec/root.anchor");
         if (!nodnssec && anchorFile.exists()) {
             r.validator = new Validator(r, anchorFile);
@@ -526,6 +552,10 @@ public class Resolver {
                 ? "validating  (root trust anchor keytag " + r.validator.anchorTag() + ")"
                 : "off" + (nodnssec ? " (--no-dnssec)" : " - no dnssec/root.anchor")));
         System.out.println("   EDNS(0)        : on, " + Edns.DEFAULT_UDP_PAYLOAD + "-byte UDP buffer");
+        System.out.println("   threat scoring : " + (r.dga != null
+                ? "on, flags names scoring >= " + (int) Dga.SUSPICIOUS
+                  + "/100 and NXDOMAIN bursts >= " + r.burst.threshold() + "/min"
+                : "off - model/bigrams.txt not found"));
 
         // ---- encrypted transports ----------------------------------------
         if (!notls && Crypto.ensureKeystore()) {
