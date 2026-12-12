@@ -19,6 +19,7 @@ public class Zone {
     public final String origin;
     private final Map<String, List<Record>> byName = new LinkedHashMap<>();
     private Record soa;
+    private ZoneKey key;                       // null when the zone is unsigned
 
     public Zone(String origin) { this.origin = DnsMessage.norm(origin); }
 
@@ -28,6 +29,101 @@ public class Zone {
     }
 
     public int size() { return byName.values().stream().mapToInt(List::size).sum(); }
+
+    public boolean isSigned() { return key != null; }
+    public ZoneKey key()      { return key; }
+
+    // =====================================================================
+    //  DNSSEC: sign every RRset in this zone
+    // =====================================================================
+
+    /**
+     * Add the zone's DNSKEY and an RRSIG over each RRset.
+     *
+     * Two sets are deliberately left unsigned, as RFC 4035 s2.2 requires:
+     * the NS records at a delegation point and the glue beneath it are not
+     * this zone's authoritative data - they belong to the child. What the
+     * parent does sign at a zone cut is the DS record, and that is what
+     * carries the chain of trust downwards.
+     */
+    public void signWith(ZoneKey k, long validitySeconds) throws Exception {
+        this.key = k;
+        long now = System.currentTimeMillis() / 1000;
+        long inception = now - 3600;                   // tolerate a little clock skew
+        long expiration = now + validitySeconds;
+
+        add(k.dnskey);
+
+        // snapshot first: signing adds records, and we must not sign signatures
+        List<Record> all = new ArrayList<>();
+        for (List<Record> v : byName.values()) all.addAll(v);
+
+        Map<String, List<Record>> rrsets = new LinkedHashMap<>();
+        for (Record r : all) {
+            if (r.type == RRType.RRSIG) continue;
+            if (isDelegationData(r)) continue;
+            rrsets.computeIfAbsent(r.name + "|" + r.type, x -> new ArrayList<>()).add(r);
+        }
+        for (List<Record> set : rrsets.values())
+            add(DnsSec.sign(set, k.priv(), k.dnskey, origin, inception, expiration));
+    }
+
+    /**
+     * Change a record AFTER the zone was signed, leaving the old signature in
+     * place. This is what a cache-poisoning attacker effectively does: supply
+     * data the zone never signed. A validating resolver must reject it.
+     * Used by --tamper to demonstrate that it does.
+     */
+    public boolean tamper(String name, int type, String newData) {
+        for (Record r : byName.getOrDefault(DnsMessage.norm(name), List.of()))
+            if (r.type == type) {
+                byName.get(DnsMessage.norm(name)).set(
+                        byName.get(DnsMessage.norm(name)).indexOf(r),
+                        new Record(r.name, r.type, r.clazz, r.ttl, newData));
+                return true;
+            }
+        return false;
+    }
+
+    /** NS at a zone cut, and any glue below it, are the child's data, not ours. */
+    private boolean isDelegationData(Record r) {
+        if (r.name.equals(origin)) return false;
+        if (r.type == RRType.NS) return true;
+        for (String n = Zone.parent(r.name); !n.equals(origin) && !n.equals("."); n = Zone.parent(n))
+            if (!typed(n, RRType.NS).isEmpty()) return true;
+        return !typed(r.name, RRType.NS).isEmpty() && r.type == RRType.A;
+    }
+
+    /** The RRSIG covering one RRset, or null. */
+    private Record sigFor(String name, int type) {
+        for (Record r : typed(name, RRType.RRSIG))
+            if (RRType.parse(r.data.trim().split("\\s+")[0]) == type) return r;
+        return null;
+    }
+
+    /**
+     * Attach the signatures for everything already in the reply.
+     * Only done when the client set the DO bit, so plain clients see
+     * exactly the message they saw before DNSSEC existed.
+     */
+    public void attachSignatures(DnsMessage resp) {
+        if (key == null) return;
+        addSigs(resp.answers);
+        addSigs(resp.authority);
+    }
+
+    private void addSigs(List<Record> section) {
+        Set<String> seen = new LinkedHashSet<>();
+        List<Record> add = new ArrayList<>();
+        for (Record r : new ArrayList<>(section)) {
+            if (r.type == RRType.RRSIG) continue;
+            String k = r.name + "|" + r.type;
+            if (!seen.add(k)) continue;
+            Record sig = sigFor(r.name, r.type);
+            if (sig != null) add.add(sig);
+        }
+        section.addAll(add);
+    }
 
     // =====================================================================
     public enum Kind { ANSWER, REFERRAL, NXDOMAIN, NODATA, REFUSED }
@@ -39,9 +135,24 @@ public class Zone {
         // ---- (2) look for a delegation between the qname and the zone apex
         for (String n = qn; !n.equals(origin); n = parent(n)) {
             List<Record> ns = typed(n, RRType.NS);
+            // the DS of a child lives in THIS zone, so answer it instead of referring
+            if (!ns.isEmpty() && n.equals(qn) && q.type == RRType.DS) {
+                resp.aa = true;
+                List<Record> ds = typed(qn, RRType.DS);
+                if (!ds.isEmpty()) { resp.answers.addAll(ds); return Kind.ANSWER; }
+                if (soa != null) resp.authority.add(soa.withTtl(negTtl()));
+                return Kind.NODATA;
+            }
             if (!ns.isEmpty()) {
                 resp.aa = false;
                 resp.authority.addAll(ns);
+                // the DS record is how this zone vouches for the child's key
+                List<Record> ds = typed(n, RRType.DS);
+                if (!ds.isEmpty()) {
+                    resp.authority.addAll(ds);
+                    Record dsSig = sigFor(n, RRType.DS);
+                    if (dsSig != null) resp.authority.add(dsSig);
+                }
                 for (Record r : ns) addGlue(r.data, resp);
                 return Kind.REFERRAL;
             }
@@ -167,6 +278,8 @@ public class Zone {
                 case RRType.SOA -> absolute(rd.get(0), origin) + " " + absolute(rd.get(1), origin)
                                    + " " + String.join(" ", rd.subList(2, 7));
                 case RRType.TXT -> String.join("", rd);
+                // DNSSEC records are several fields wide, so keep them all
+                case RRType.DS, RRType.DNSKEY, RRType.RRSIG, RRType.NSEC -> String.join(" ", rd);
                 default -> rd.get(0);
             };
             z.add(new Record(owner, type, 1, ttl, data));

@@ -28,6 +28,7 @@ public class DnsMessage {
 
     public int     id;
     public boolean qr, aa, tc, rd, ra;
+    public boolean ad, cd;        // DNSSEC: authentic data / checking disabled (RFC 4035 s3.1.6)
     public int     opcode = 0, rcode = 0;
 
     public final List<Question> questions  = new ArrayList<>();
@@ -52,6 +53,8 @@ public class DnsMessage {
         m.qr     = (f & 0x8000) != 0;
         m.opcode = (f >> 11) & 0xF;
         m.aa     = (f & 0x0400) != 0;
+        m.ad     = (f & 0x0020) != 0;
+        m.cd     = (f & 0x0010) != 0;
         m.tc     = (f & 0x0200) != 0;
         m.rd     = (f & 0x0100) != 0;
         m.ra     = (f & 0x0080) != 0;
@@ -114,6 +117,8 @@ public class DnsMessage {
         if (qr) f |= 0x8000;
         f |= (opcode & 0xF) << 11;
         if (aa) f |= 0x0400;
+        if (ad) f |= 0x0020;
+        if (cd) f |= 0x0010;
         if (tc) f |= 0x0200;
         if (rd) f |= 0x0100;
         if (ra) f |= 0x0080;

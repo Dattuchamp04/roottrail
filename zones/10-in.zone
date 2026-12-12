@@ -15,3 +15,9 @@ ns1.bnmit       IN A    127.0.0.30
 ; academic sub-registry: ac.in  (creates a 4-level hierarchy)
 ac              IN NS   ns1.ernet.ac.in.
 ns1.ernet.ac    IN A    127.0.0.22
+
+; DNSSEC delegation for ac.in.
+ac              IN DS   9391 8 2 C63A3B8E2DEFD64B45D70D46012CD974B49F1F342E0FC4FBD3CC7DA5FD303516
+
+; DNSSEC delegation for bnmit.in.
+bnmit           IN DS   25625 8 2 E213AA55AB1E51D4ED27E8A8A06245152AF694D7306F70D9EDE13E071B8B8924

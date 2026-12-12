@@ -31,6 +31,9 @@ public class MiniInternet {
 
         File[] files = dir.listFiles((d, n) -> n.endsWith(".zone"));
         if (files == null || files.length == 0) { System.out.println("no zone files in " + dir); return; }
+        int signed = 0;
+        String tamper = null;
+        for (String a : args) if (a.startsWith("--tamper=")) tamper = DnsMessage.norm(a.substring(9));
         Arrays.sort(files);
 
         for (File f : files) {
@@ -43,12 +46,21 @@ public class MiniInternet {
                 }
             }
             if (ip == null) { System.out.println("  skip " + f.getName() + " (no @server line)"); continue; }
-            AuthServer s = new AuthServer(Zone.load(f), ip, label);
+            Zone z = Zone.load(f);
+            // sign the zone in memory if a key was generated for it
+            ZoneKey zk = ZoneKey.loadIfPresent(new File("dnssec"), z.origin, 3600);
+            if (zk != null) { z.signWith(zk, 30L * 86400); signed++; }
+            if (tamper != null && z.tamper(tamper, RRType.A, "6.6.6.6"))
+                System.out.println("  !! TAMPERED: " + tamper + " A changed to 6.6.6.6 AFTER signing");
+            AuthServer s = new AuthServer(z, ip, label);
             s.verbose = !quiet;
             if (wan) s.wanDelayMs = label.equals("ROOT") ? 25 : label.startsWith("TLD") || label.startsWith("SLD") ? 35 : 45;
             s.start();
         }
         System.out.println("  --------------------------------------------------------------");
+        System.out.println("  DNSSEC         : " + (signed > 0
+                ? signed + " zone(s) signed, RSASHA256   (run ZoneSigner to re-key)"
+                : "off - run:  java -cp out roottrail.ZoneSigner zones"));
         System.out.println("  all name servers up. query log follows (Ctrl+C to stop)");
         System.out.println();
         Thread.currentThread().join();

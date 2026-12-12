@@ -19,3 +19,9 @@ a.gtld-servers.com.       IN A    127.0.0.21
 
 ; reverse entry so "nslookup" can name the resolver it is talking to
 1.0.0.127.in-addr.arpa.   IN PTR  resolver.roottrail.
+
+; DNSSEC delegation for in.
+in.             IN DS   31390 8 2 A1460B273E9B426D38E9179182A76562AEC1C151C1D7DDB23E262C8380644789
+
+; DNSSEC delegation for com.
+com.            IN DS   22642 8 2 E4352E45121610F6953703C72B93196C5D35A327DEAFBB8D9B0495B97DF8F887

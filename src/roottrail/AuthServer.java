@@ -84,10 +84,19 @@ public class AuthServer {
         catch (Exception e) { return null; }                     // malformed -> drop
         DnsMessage r = q.reply();
         r.ra = false;                                            // authoritative-only server
+        Edns edns = Edns.of(q);
         if (q.questions.isEmpty()) { r.rcode = DnsMessage.RCODE_FORMERR; return r.encode(limit); }
 
         DnsMessage.Question qq = q.questions.get(0);
         Zone.Kind k = zone.resolve(qq, r);
+
+        // DNSSEC records travel only when the client set the DO bit
+        if (edns.dnssecOk && zone.isSigned()) zone.attachSignatures(r);
+        else Edns.stripDnssec(r);
+        Edns.respond(r, edns, zone.isSigned());
+
+        // EDNS(0) lets the client accept a bigger datagram than the 1987 limit
+        if (proto.equals("udp")) limit = Math.max(limit, Edns.replyLimit(edns));
         byte[] out = r.encode(limit);
 
         if (verbose) {
@@ -95,7 +104,8 @@ public class AuthServer {
                 case REFERRAL -> "REFERRAL -> " + r.authority.get(0).name + " ("
                         + r.authority.get(0).data + (r.additional.isEmpty() ? ""
                         : " @" + r.additional.get(0).data) + ")";
-                case ANSWER   -> "ANSWER   " + r.answers.size() + " rr  AA";
+                case ANSWER   -> "ANSWER   " + r.answers.size() + " rr  AA"
+                        + (edns.dnssecOk && zone.isSigned() ? " +RRSIG" : "");
                 case NXDOMAIN -> "NXDOMAIN AA";
                 case NODATA   -> "NODATA   AA";
                 case REFUSED  -> "REFUSED";

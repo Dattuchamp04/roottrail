@@ -10,3 +10,6 @@ a.gtld-servers  IN A    127.0.0.21
 
 example         IN NS   ns1.example.com.
 ns1.example     IN A    127.0.0.31
+
+; DNSSEC delegation for example.com.
+example         IN DS   39580 8 2 FEEAC012CE7F6AF7DB44F6AC0D44EA2E7AA6F3BAB5F662725495684E5E83752C

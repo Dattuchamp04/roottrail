@@ -37,6 +37,7 @@ public class Resolver {
         public final List<Record> answers = new ArrayList<>(), authority = new ArrayList<>();
         public final List<Hop> trail = new ArrayList<>();
         public boolean fromCache = true, blocked = false;
+        public DnsSec.Status dnssec = DnsSec.Status.INSECURE;
     }
 
     private record NsSet(String zone, List<String> ips) {}
@@ -48,6 +49,9 @@ public class Resolver {
         "193.0.14.129", "199.7.83.42", "202.12.27.33" };
 
     public  final DnsCache cache = new DnsCache(20000);
+    public  Validator validator;                     // null until DNSSEC is switched on
+    public  boolean dnssec = false;
+    public  final Map<String, DnsSec.Status> dnssecMemo = new java.util.concurrent.ConcurrentHashMap<>();
     public  final Stats stats = new Stats();
     private final List<String> roots;
     private final Blocklist blocklist;
@@ -76,6 +80,24 @@ public class Resolver {
         }
         Result r = new Result();
         resolveInto(qname, qtype, 0, r);
+
+        // ---- DNSSEC: is this answer worth believing? ---------------------
+        if (dnssec && validator != null && validator.enabled()
+                && r.rcode == DnsMessage.RCODE_NOERROR && !r.answers.isEmpty()) {
+            String memoKey = qname + "|" + qtype;
+            DnsSec.Status st = dnssecMemo.get(memoKey);
+            if (st == null) {
+                st = validator.validate(qname, qtype);
+                dnssecMemo.put(memoKey, st);
+                for (String line : validator.log)
+                    System.out.println("    " + c("90") + "dnssec  " + line + c("0"));
+            }
+            r.dnssec = st;
+            if (st == DnsSec.Status.BOGUS) {           // never hand over data that failed to verify
+                r.answers.clear();
+                r.rcode = DnsMessage.RCODE_SERVFAIL;
+            }
+        }
         return r;
     }
 
@@ -186,6 +208,47 @@ public class Resolver {
         r.rcode = DnsMessage.RCODE_SERVFAIL;
     }
 
+    /**
+     * Ask the authoritative servers directly and hand back the whole reply,
+     * signatures included. The validator uses this: it needs the RRSIG, DS
+     * and DNSKEY records as they came off the wire, not the stripped-down
+     * answer the cache keeps for ordinary clients.
+     */
+    DnsMessage queryAuthoritative(String qname, int qtype) {
+        // a DS record lives in the PARENT zone, so start the walk one level up
+        NsSet ns = closestNameservers(qtype == RRType.DS ? Zone.parent(qname) : qname);
+        for (int step = 0; step < 16; step++) {
+            DnsMessage resp = null;
+            for (String ip : ns.ips()) {
+                resp = ask(ip, ns.zone(), qname, qtype, new ArrayList<>());
+                if (resp != null) break;
+            }
+            if (resp == null) return null;
+            if (resp.aa || resp.rcode != DnsMessage.RCODE_NOERROR) return resp;
+
+            List<Record> nsRecs = new ArrayList<>();
+            for (Record x : resp.authority) if (x.type == RRType.NS) nsRecs.add(x);
+            if (nsRecs.isEmpty()) return resp;
+
+            String zone = nsRecs.get(0).name;
+            if (zone.equals(ns.zone())) return resp;             // no progress
+            Set<String> targets = new HashSet<>();
+            for (Record x : nsRecs) targets.add(x.data);
+            List<String> ips = new ArrayList<>();
+            for (Record x : resp.additional)
+                if (x.type == RRType.A && targets.contains(x.name)) ips.add(x.data);
+            if (ips.isEmpty())
+                for (String t : targets) {
+                    Result sub = new Result();
+                    resolveInto(t, RRType.A, 1, sub);
+                    for (Record a : sub.answers) if (a.type == RRType.A) ips.add(a.data);
+                }
+            if (ips.isEmpty()) return resp;
+            ns = new NsSet(zone, ips);
+        }
+        return null;
+    }
+
     private NsSet closestNameservers(String qname) {
         for (String n = qname; ; n = Zone.parent(n)) {
             List<Record> ns = cache.getRecords(n, RRType.NS);
@@ -211,7 +274,8 @@ public class Resolver {
         DnsMessage q = DnsMessage.query(qname, qtype);
         q.rd = false;                                   // iterative query
         q.id = rng.nextInt(65536);                      // unpredictable transaction ID
-        byte[] wire = q.encode(512);
+        if (dnssec) Edns.requestDnssec(q, Edns.DEFAULT_UDP_PAYLOAD);   // "send signatures too"
+        byte[] wire = q.encode(dnssec ? Edns.MAX_UDP_PAYLOAD : 512);
         InetSocketAddress ep = Net.endpoint(ip);
 
         Hop h = new Hop();
@@ -374,6 +438,12 @@ public class Resolver {
         resp.rcode = r.rcode;
         resp.answers.addAll(r.answers);
         resp.authority.addAll(r.authority);
+        // AD = "authentic data": we checked the signatures ourselves, and they
+        // held. RFC 4035 s3.2.3 - only claim it to a client that asked for
+        // DNSSEC (DO or AD set); an old client would not know what it means.
+        Edns clientEdns = Edns.of(q);
+        resp.ad = (r.dnssec == DnsSec.Status.SECURE) && (clientEdns.dnssecOk || q.ad);
+        Edns.respond(resp, clientEdns, dnssec);
         byte[] wire = resp.encode(limit);
         boolean truncated = (wire[2] & 0x02) != 0;
 
@@ -412,7 +482,7 @@ public class Resolver {
     public static void main(String[] args) throws Exception {
         int port = 1053, dash = 8053, timeout = 1500;
         String bind = "127.0.0.1";
-        boolean internet = false, quiet = false;
+        boolean internet = false, quiet = false, nodnssec = false;
         for (String a : args) {
             String[] kv = a.split("=", 2);
             switch (kv[0]) {
@@ -422,6 +492,7 @@ public class Resolver {
                 case "--timeout"  -> timeout = Integer.parseInt(kv[1]);
                 case "--internet" -> internet = true;
                 case "--quiet"    -> quiet = true;
+                case "--no-dnssec"-> nodnssec = true;
             }
         }
         List<String> roots;
@@ -432,6 +503,12 @@ public class Resolver {
         Resolver r = new Resolver(roots, bl, timeout);
         r.verbose = !quiet;
 
+        File anchorFile = new File("dnssec/root.anchor");
+        if (!nodnssec && anchorFile.exists()) {
+            r.validator = new Validator(r, anchorFile);
+            r.dnssec = r.validator.enabled();
+        }
+
         System.out.println();
         System.out.println("  ==============================================================");
         System.out.println("   RootTrail  :  recursive resolver");
@@ -440,6 +517,10 @@ public class Resolver {
         System.out.println("   root hints     : " + (internet ? "13 real Internet root servers" : "mini-internet root 127.0.0.10")
                 + "   [mode " + Net.mode + "]");
         System.out.println("   blocklist      : " + bl.size() + " domains");
+        System.out.println("   DNSSEC         : " + (r.dnssec
+                ? "validating  (root trust anchor keytag " + r.validator.anchorTag() + ")"
+                : "off" + (nodnssec ? " (--no-dnssec)" : " - no dnssec/root.anchor")));
+        System.out.println("   EDNS(0)        : on, " + Edns.DEFAULT_UDP_PAYLOAD + "-byte UDP buffer");
         if (dash > 0) {
             Dashboard.start(r, dash);
             System.out.println("   live dashboard : http://127.0.0.1:" + dash + "/");

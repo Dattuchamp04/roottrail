@@ -3,3 +3,4 @@ bin/
 *.class
 netmode.txt
 .DS_Store
+dnssec/*.key

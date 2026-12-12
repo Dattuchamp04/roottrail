@@ -9,12 +9,17 @@ import java.util.Map;
 public final class RRType {
     public static final int A = 1, NS = 2, CNAME = 5, SOA = 6, PTR = 12,
                             MX = 15, TXT = 16, AAAA = 28, ANY = 255;
+    // EDNS(0) and DNSSEC
+    public static final int OPT = 41, DS = 43, RRSIG = 46, NSEC = 47, DNSKEY = 48;
 
     public static String name(int t) {
         return switch (t) {
             case A -> "A"; case NS -> "NS"; case CNAME -> "CNAME"; case SOA -> "SOA";
             case PTR -> "PTR"; case MX -> "MX"; case TXT -> "TXT"; case AAAA -> "AAAA";
-            case ANY -> "ANY"; default -> "TYPE" + t;
+            case ANY -> "ANY";
+            case OPT -> "OPT"; case DS -> "DS"; case RRSIG -> "RRSIG";
+            case NSEC -> "NSEC"; case DNSKEY -> "DNSKEY";
+            default -> "TYPE" + t;
         };
     }
 
@@ -23,6 +28,8 @@ public final class RRType {
             case "A" -> A; case "NS" -> NS; case "CNAME" -> CNAME; case "SOA" -> SOA;
             case "PTR" -> PTR; case "MX" -> MX; case "TXT" -> TXT; case "AAAA" -> AAAA;
             case "ANY" -> ANY;
+            case "OPT" -> OPT; case "DS" -> DS; case "RRSIG" -> RRSIG;
+            case "NSEC" -> NSEC; case "DNSKEY" -> DNSKEY;
             default -> s.toUpperCase().startsWith("TYPE") ? Integer.parseInt(s.substring(4)) : -1;
         };
     }
@@ -61,6 +68,39 @@ public final class RRType {
                     return mname + " " + rname + " " + (b.getInt() & 0xFFFFFFFFL) + " "
                             + b.getInt() + " " + b.getInt() + " " + b.getInt() + " "
                             + (b.getInt() & 0xFFFFFFFFL);
+                }
+                case OPT: {
+                    byte[] d = new byte[len]; b.get(d);     // options we do not use
+                    return "";
+                }
+                case DNSKEY: {
+                    int flags = b.getShort() & 0xFFFF;
+                    int proto = b.get() & 0xFF;
+                    int alg   = b.get() & 0xFF;
+                    byte[] key = new byte[len - 4]; b.get(key);
+                    return flags + " " + proto + " " + alg + " " + b64(key);
+                }
+                case DS: {
+                    int tag = b.getShort() & 0xFFFF;
+                    int alg = b.get() & 0xFF;
+                    int dt  = b.get() & 0xFF;
+                    byte[] dig = new byte[len - 4]; b.get(dig);
+                    return tag + " " + alg + " " + dt + " " + hex(dig);
+                }
+                case RRSIG: {
+                    int start = b.position();
+                    int covered = b.getShort() & 0xFFFF;
+                    int alg = b.get() & 0xFF;
+                    int labels = b.get() & 0xFF;
+                    long ottl = b.getInt() & 0xFFFFFFFFL;
+                    long exp  = b.getInt() & 0xFFFFFFFFL;
+                    long inc  = b.getInt() & 0xFFFFFFFFL;
+                    int tag = b.getShort() & 0xFFFF;
+                    String signer = DnsMessage.readName(b, raw);
+                    int consumed = b.position() - start;
+                    byte[] sig = new byte[len - consumed]; b.get(sig);
+                    return name(covered) + " " + alg + " " + labels + " " + ottl + " "
+                            + exp + " " + inc + " " + tag + " " + signer + " " + b64(sig);
                 }
                 default: {
                     byte[] d = new byte[len]; b.get(d);
@@ -101,9 +141,53 @@ public final class RRType {
                     for (int i = 2; i < 7; i++) b.putInt((int) Long.parseLong(p[i]));
                     break;
                 }
+                case OPT: break;                            // no options emitted
+                case DNSKEY: {
+                    String[] p = data.trim().split("\\s+");
+                    b.putShort((short) Integer.parseInt(p[0]));
+                    b.put((byte) Integer.parseInt(p[1]));
+                    b.put((byte) Integer.parseInt(p[2]));
+                    b.put(unb64(p[3]));
+                    break;
+                }
+                case DS: {
+                    String[] p = data.trim().split("\\s+");
+                    b.putShort((short) Integer.parseInt(p[0]));
+                    b.put((byte) Integer.parseInt(p[1]));
+                    b.put((byte) Integer.parseInt(p[2]));
+                    b.put(unhex(p[3]));
+                    break;
+                }
+                case RRSIG: {
+                    String[] p = data.trim().split("\\s+");
+                    b.putShort((short) parse(p[0]));
+                    b.put((byte) Integer.parseInt(p[1]));
+                    b.put((byte) Integer.parseInt(p[2]));
+                    b.putInt((int) Long.parseLong(p[3]));
+                    b.putInt((int) Long.parseLong(p[4]));
+                    b.putInt((int) Long.parseLong(p[5]));
+                    b.putShort((short) Integer.parseInt(p[6]));
+                    DnsMessage.writeName(b, p[7], comp);
+                    b.put(unb64(p[8]));
+                    break;
+                }
                 default: break;
             }
         } catch (Exception e) { throw new RuntimeException("cannot encode " + name(type) + " " + data, e); }
+    }
+
+    // ---- small encoders shared by the DNSSEC record types ----------------
+    public static String b64(byte[] x)   { return java.util.Base64.getEncoder().encodeToString(x); }
+    public static byte[] unb64(String s) { return java.util.Base64.getDecoder().decode(s); }
+    public static String hex(byte[] x) {
+        StringBuilder sb = new StringBuilder();
+        for (byte v : x) sb.append(String.format("%02X", v));
+        return sb.toString();
+    }
+    public static byte[] unhex(String s) {
+        byte[] o = new byte[s.length() / 2];
+        for (int i = 0; i < o.length; i++) o[i] = (byte) Integer.parseInt(s.substring(2 * i, 2 * i + 2), 16);
+        return o;
     }
 
     /** RFC 5952: collapse the longest run of zero groups to "::". */

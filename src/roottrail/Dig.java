@@ -58,7 +58,7 @@ public class Dig {
     static void print(DnsMessage m) {
         List<String> f = new ArrayList<>();
         if (m.qr) f.add("qr"); if (m.aa) f.add("aa"); if (m.tc) f.add("tc");
-        if (m.rd) f.add("rd"); if (m.ra) f.add("ra");
+        if (m.rd) f.add("rd"); if (m.ra) f.add("ra"); if (m.ad) f.add("ad");
         System.out.println(";; ->>HEADER<<- opcode: QUERY, status: " + m.rcodeName() + ", id: " + m.id);
         System.out.println(";; flags: " + String.join(" ", f) + "; QUERY: " + m.questions.size()
                 + ", ANSWER: " + m.answers.size() + ", AUTHORITY: " + m.authority.size()
