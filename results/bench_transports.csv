@@ -1,0 +1,6 @@
+transport,median_ms,min_ms,max_ms,note
+UDP (RFC 1035),1.655,0.862,4.292,plain text, one datagram
+TCP (RFC 7766),0.848,0.489,1.912,plain text, connection per query
+DoT new session,16.063,11.794,27.986,TLS 1.3 handshake + query
+DoH new connection,67.790,56.026,110.910,TLS 1.3 handshake + HTTPS POST
+DoT reused session,0.626,0.293,1.289,query only, session already open

@@ -91,7 +91,17 @@ nslookup -port=1053 www.bnmit.in. 127.0.0.1
 | **CNAME pointing to another zone?** | The resolver adds the CNAME to the answer and *restarts* resolution for the target from the closest known zone cut (`library.bnmit.in` → `cdn.example.com`: 6 hops). | `resolveInto()`, step 3b |
 | **Which OSI/TCP-IP layer?** | DNS is an application-layer protocol; RootTrail uses the transport layer (UDP and TCP) through the socket API. | — |
 | **Difference from a normal file-transfer or chat project?** | Those invent their own message format. RootTrail implements a real Internet standard byte for byte and interoperates with tools it has never seen. | — |
-| **What would you add next?** | DNSSEC signature validation, EDNS(0) for > 512 B over UDP, DNS-over-HTTPS, prefetching popular names before their TTL expires. | — |
+| **What stops an attacker forging an answer?** | DNSSEC. Each zone signs its records; the resolver checks every signature against a chain that starts at one root key it trusts outright. `--tamper` changes a record after signing: validating, it returns SERVFAIL; with `--no-dnssec`, it serves the forged address. | `DnsSec.java`, `Validator.java` |
+| **What is a DS record for?** | A zone can't vouch for itself — anyone can sign their own data. The *parent* publishes a hash of the child's key, so trust flows down the same tree delegation does. | `DnsSec.makeDs()` |
+| **Why must names be lower-cased and uncompressed when signing?** | A signature covers bytes, so signer and verifier must agree on exactly which bytes. A compression pointer depends on where the record sits in a message, which the signer can't know (RFC 4034 §6). | `DnsSec.canonicalRdata()` |
+| **INSECURE vs BOGUS?** | INSECURE: the zone publishes no signatures — that's most of the Internet, and it isn't an attack. BOGUS: signatures exist and don't verify. Only BOGUS gets SERVFAIL. | `Validator.validate()` |
+| **DNSSEC encrypts DNS, right?** | No — it signs, it doesn't hide. Every name is still clear text on the wire. DoT (RFC 7858) and DoH (RFC 8484) encrypt the channel; they're separate problems with separate answers. | `Encrypted.java` |
+| **What does EDNS(0) solve?** | The 1987 header has no spare bits and caps a UDP reply at 512 bytes. EDNS(0) adds an OPT pseudo-record carrying a larger buffer size and the DO bit that asks for signatures. | `Edns.java` |
+| **Why is encrypted DNS faster than UDP in your results?** | On a *reused* DoT session, 0.626 ms vs UDP's 1.655 ms — UDP pays socket setup every query while the TLS session is already open. Encryption isn't the cost; the handshake is, and a real client pays it once. | `Bench.transports()` |
+| **You found a 44 ms stall. How?** | The median was 44 ms but the minimum was 1.9 ms — bimodal, so not noise. It was Nagle's algorithm holding a small reply while the peer's delayed ACK waited for it. `setTcpNoDelay(true)` took it to 0.626 ms, a 70× fix. | `Encrypted.handleDot()` |
+| **How do you catch malware domains that aren't on any blocklist?** | A blocklist only holds names already known bad. Malware generates fresh ones daily. Two statistical signals instead: a bigram language model scoring how "generated" a name looks, and per-client NXDOMAIN bursts. | `Dga.java` |
+| **Why not just block low-scoring names?** | At the chosen threshold it misses 1 in 5, and silently dropping real domains on a statistical guess is worse than not trying. The score is logged as evidence, not enforced. | `Dga.java` |
+| **What would you add next?** | NSEC/NSEC3 for *proof* that a name doesn't exist — without it NXDOMAIN is INSECURE, not provably absent. Then ECDSA and Ed25519 algorithms, HTTP/2 for DoH, and prefetching popular names before their TTL expires. | — |
 
 ---
 

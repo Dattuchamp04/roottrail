@@ -52,6 +52,12 @@ To stop everything, press the red ■ stop button. The compound launch stops bot
 | `run-demo-wan.bat` | `./run-demo.sh --wan` | same, with WAN latency emulation |
 | `dig.bat <name> [type]` | `./dig.sh <name> [type]` | rt-dig client |
 | `bench.bat` | `java -cp out roottrail.Bench 9` | re-runs the measurements in `results/` |
+| — | `java -cp out roottrail.Bench 15 --transports` | measures UDP vs TCP vs DoT vs DoH |
+| — | `java -cp out roottrail.ZoneSigner zones` | regenerates the DNSSEC keys and DS records |
+| — | `java -cp out roottrail.Dga` | the DGA detector's calibration table |
+| — | `docker compose up --build` | the whole system in one container |
+
+`run-demo` signs the zones on its first run, so DNSSEC is on from the start. Delete `dnssec/` to start over with fresh keys.
 
 ## 4. rt-dig cheat-sheet
 
@@ -71,7 +77,23 @@ The VS Code terminal on Windows is PowerShell, so type `.\dig.bat` (with the `.\
 .\dig.bat exam.vtu.ac.in +trace           the CLIENT walks root -> in -> ac.in -> vtu.ac.in itself
 .\dig.bat "@127.0.0.10" www.bnmit.in +norec ask the ROOT server directly: you get a referral, not an answer
 .\dig.bat www.bnmit.in +short             answer only
+
+.\dig.bat www.bnmit.in +dnssec            ask for signatures: the reply comes back with the AD flag
+.\dig.bat www.bnmit.in +tls               encrypted, DNS over TLS   (RFC 7858, port 8853)
+.\dig.bat www.bnmit.in +https             encrypted, DNS over HTTPS (RFC 8484, port 8443)
 ```
+
+**To see DNSSEC reject a forgery**, start the mini-internet with a record changed *after* the zone
+was signed, which is what cache poisoning amounts to:
+
+```
+java -cp out roottrail.MiniInternet zones --tamper=www.bnmit.in
+
+.\dig.bat www.bnmit.in                    SERVFAIL - the signature does not match the data
+```
+
+Then restart the resolver with `--no-dnssec` and ask again: the forged address is served. Same data,
+two outcomes.
 
 ## 5. Ports and addresses
 
@@ -79,9 +101,14 @@ The VS Code terminal on Windows is PowerShell, so type `.\dig.bat` (with the `.\
 |---|---|---|
 | Resolver | `127.0.0.1:1053` | UDP + TCP (DNS) |
 | Dashboard | `127.0.0.1:8053` | HTTP |
+| DNS over TLS | `127.0.0.1:8853` | TLS 1.3 (RFC 7858) |
+| DNS over HTTPS | `127.0.0.1:8443/dns-query` | HTTPS (RFC 8484) |
 | Root server | `127.0.0.10:5300` | UDP + TCP |
 | TLD `.in` / `.com` / `ac.in` | `127.0.0.20` / `.21` / `.22` : 5300 | UDP + TCP |
 | `bnmit.in` / `example.com` / `vtu.ac.in` | `127.0.0.30` / `.31` / `.32` : 5300 | UDP + TCP |
+
+DoT and DoH use 8853 and 8443 rather than the standard 853 and 443, because ports below 1024 need
+root on Linux and macOS. Pass `--dot=853 --doh=443` to the resolver if you are running it elevated.
 
 Every name server has **its own IP address**, as on the real Internet. On Windows and Linux the whole `127.0.0.0/8` block is loopback, so this works with no setup. If the OS only allows `127.0.0.1` (default macOS), RootTrail detects this and switches automatically to *portmap* mode: `127.0.0.N` maps to `127.0.0.1:(5300+N)`.
 
@@ -90,7 +117,7 @@ Every name server has **its own IP address**, as on the real Internet. On Window
 ```
 src/roottrail/
   DnsMessage.java     RFC 1035 codec: header bits, 4 sections, name compression pointers, truncation
-  RRType.java         record types A, AAAA, NS, CNAME, SOA, PTR, MX, TXT and their RDATA formats
+  RRType.java         record types A, AAAA, NS, CNAME, SOA, PTR, MX, TXT, OPT, DNSKEY, DS, RRSIG
   Record.java         one resource record
   Zone.java           zone-file parser + authoritative algorithm (answer / referral / CNAME / NXDOMAIN / NODATA)
   AuthServer.java     authoritative name server (UDP + TCP, one per zone)
