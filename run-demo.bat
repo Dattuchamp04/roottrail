@@ -1,6 +1,7 @@
 @echo off
 cd /d "%~dp0"
 call build.bat || (pause & exit /b 1)
+if not exist dnssec\root.anchor java -cp out roottrail.ZoneSigner zones dnssec
 start "RootTrail 1 - Mini-Internet" cmd /k java -cp out roottrail.MiniInternet zones %*
 timeout /t 2 /nobreak >nul
 start "RootTrail 2 - Resolver" cmd /k java -cp out roottrail.Resolver

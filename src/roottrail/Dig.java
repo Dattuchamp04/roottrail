@@ -73,7 +73,7 @@ public class Dig {
             return;
         }
 
-        DnsClient.Reply r = DnsClient.query(ep, name, type, rec, tcp, 3000);
+        DnsClient.Reply r = DnsClient.query(ep, name, type, rec, tcp, 3000, dnssec);
         if (r.wasTruncated && !shortOut) System.out.println(";; Truncated, retrying in TCP mode.");
         if (shortOut) { for (Record x : r.msg.answers) System.out.println(x.data); return; }
         print(r.msg);

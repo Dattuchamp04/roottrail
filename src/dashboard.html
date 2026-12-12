@@ -76,6 +76,18 @@
 
   /* ---- KPIs ---- */
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+  .trow{display:flex;align-items:center;gap:12px;margin:7px 0}
+  .tlab{width:120px;font-size:13px;color:#334155}
+  .tlab small{color:#0d9488;font-size:11px}
+  .tbar{flex:1;height:10px;background:#eef2f7;border-radius:5px;overflow:hidden}
+  .tbar i{display:block;height:100%;border-radius:5px;transition:width .4s}
+  .tnum{width:60px;text-align:right;font-size:13px;color:#475569}
+  .b-SECURE{background:#ccfbf1;color:#115e59}
+  .b-BOGUS{background:#fee2e2;color:#991b1b}
+  .thr{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:600}
+  .thr-ordinary{background:#f1f5f9;color:#64748b}
+  .thr-suspicious{background:#fef3c7;color:#92400e}
+  .thr-likely-dga{background:#fee2e2;color:#991b1b}
   .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
   .kpi .l{font-size:12px;color:var(--muted);font-weight:600}
   .kpi .n{font-size:26px;font-weight:750;letter-spacing:-.5px;margin-top:2px;font-variant-numeric:tabular-nums}
@@ -109,7 +121,7 @@
     </svg>
     RootTrail
   </div>
-  <div class="sub">recursive DNS resolver &middot; built from scratch on UDP/TCP sockets</div>
+  <div class="sub">recursive DNS resolver &middot; built from scratch on UDP/TCP sockets &middot; DNSSEC validating &middot; DoT + DoH</div>
   <div class="spacer"></div>
   <span class="chip" id="mode">mode</span>
   <span class="sub" id="uptime">up 0s</span>
@@ -141,6 +153,14 @@
 
   <section class="kpis" id="kpis"></section>
 
+  <section class="card">
+    <h2>Transport mix &mdash; plain vs. encrypted</h2>
+    <div id="transports"><div class="empty">no queries yet</div></div>
+    <p class="sub" style="margin-top:10px">UDP and TCP travel in clear text. DoT (RFC 7858, port 8853) and
+    DoH (RFC 8484, <span class="mono">/dns-query</span>) carry the same message inside TLS 1.3, so a
+    network observer sees that you asked something, not what.</p>
+  </section>
+
   <section class="cols">
     <div class="card">
       <h2 style="display:flex;justify-content:space-between;align-items:center">
@@ -160,7 +180,7 @@
       </table></div>
     </div>
   </section>
-  <footer>RFC 1035 message format &middot; name compression &middot; iterative resolution &middot; TTL + negative caching (RFC 2308) &middot; UDP 512-byte limit with TCP fallback &middot; Java DatagramSocket / ServerSocket</footer>
+  <footer>RFC 1035 message format &middot; name compression &middot; iterative resolution &middot; TTL + negative caching (RFC 2308) &middot; EDNS(0) (RFC 6891) &middot; DNSSEC validation (RFC 4035) &middot; DNS-over-TLS (RFC 7858) &middot; DNS-over-HTTPS (RFC 8484) &middot; TCP fallback (RFC 7766) &middot; Java sockets only, no DNS library</footer>
 </main>
 
 <script>
@@ -238,13 +258,33 @@ async function refresh(){
     kpi('Blocked', s.blocked) +
     kpi('NXDOMAIN', s.nxdomain) +
     kpi('TCP fallbacks', s.tcpFallbacks) +
-    kpi('Cached RRsets', s.cacheSize);
+    kpi('Cached RRsets', s.cacheSize) +
+    kpi('DNSSEC verified', s.dnssecSecure||0, '', (s.dnssecSecure||0)>0) +
+    kpi('DNSSEC rejected', s.dnssecBogus||0, '', (s.dnssecBogus||0)>0) +
+    kpi('Threat-flagged', s.threatFlagged||0, '', (s.threatFlagged||0)>0) +
+    kpi('Encrypted queries', ((s.byProto||{}).dot||0)+((s.byProto||{}).doh||0));
+
+  // transport mix
+  const bp = s.byProto || {};
+  const order = [['udp','UDP'],['tcp','TCP'],['dot','DoT'],['doh','DoH']];
+  const tot = order.reduce((a,[k])=>a+(bp[k]||0),0) || 1;
+  $('#transports').innerHTML = order.map(([k,label]) => {
+    const n = bp[k]||0, pct = 100*n/tot;
+    const enc = (k==='dot'||k==='doh');
+    return `<div class="trow"><span class="tlab">${label}${enc?' <small>encrypted</small>':''}</span>
+      <span class="tbar"><i style="width:${pct.toFixed(1)}%;background:${enc?'#0d9488':'#4338ca'}"></i></span>
+      <span class="tnum mono">${n}</span></div>`;
+  }).join('');
   spark(s.qpsSeries);
   lastRecent = s.recent;
   $('#recent').innerHTML = s.recent.map((q,i) => `<tr class="q" data-i="${i}">
       <td class="mono">${new Date(q.t).toLocaleTimeString()}</td><td class="mono">${esc(q.name)}</td><td>${q.type}</td>
       <td>${q.rcode==='NOERROR'? '<span class="mono">'+esc(q.answer)+'</span>' : '<span class="badge b-NX">'+q.rcode+'</span>'}</td>
-      <td><span class="badge b-${q.source}">${q.source}</span></td>
+      <td><span class="badge b-${q.source}">${q.source}</span>${
+        q.dnssec==='SECURE' ? ' <span class="badge b-SECURE">AD</span>'
+        : q.dnssec==='BOGUS' ? ' <span class="badge b-BOGUS">BOGUS</span>' : ''}${
+        q.threat && q.threat.verdict!=='ordinary'
+          ? ` <span class="thr thr-${q.threat.verdict}" title="bigram ${q.threat.bigram}, entropy ${q.threat.entropy}">${Math.round(q.threat.score)}</span>` : ''}</td>
       <td class="mono" style="text-align:right">${fmtMs(q.ms)}</td><td style="text-align:right">${q.hops}</td></tr>`).join('')
       || '<tr><td colspan="7" class="empty">no queries yet</td></tr>';
   $('#cache').innerHTML = s.cache.map(c => {

@@ -1,0 +1,27 @@
+# One command to bring the whole thing up:
+#
+#   docker compose up --build
+#
+# Then:
+#   dig @127.0.0.1 -p 1053 www.bnmit.in     plain DNS
+#   open http://127.0.0.1:8053/              live dashboard
+#   kdig +tls @127.0.0.1 -p 8853 www.bnmit.in   DNS over TLS
+services:
+  roottrail:
+    build: .
+    image: roottrail
+    container_name: roottrail
+    ports:
+      - "1053:1053/udp"     # resolver, plain DNS
+      - "1053:1053/tcp"     # resolver, TCP fallback and large replies
+      - "8053:8053"         # live dashboard
+      - "8853:8853"         # DNS over TLS   (RFC 7858)
+      - "8443:8443"         # DNS over HTTPS (RFC 8484)
+    volumes:
+      # keep the generated keys and certificate between runs, so the trust
+      # anchor does not change every time the container restarts
+      - roottrail-keys:/app/dnssec
+    restart: unless-stopped
+
+volumes:
+  roottrail-keys:

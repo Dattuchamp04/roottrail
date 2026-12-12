@@ -10,6 +10,3 @@ ns1.ernet       IN A    127.0.0.22
 
 vtu             IN NS   ns1.vtu.ac.in.
 ns1.vtu         IN A    127.0.0.32
-
-; DNSSEC delegation for vtu.ac.in.
-vtu             IN DS   34880 8 2 97BC1B6BEF170FB037C7765D111E315A412D5C249FB0E9CF381781A1EE51CC48
